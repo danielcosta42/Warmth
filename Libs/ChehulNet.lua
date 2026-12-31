@@ -95,8 +95,20 @@
 -- realm items that waited). An older mesh gives wb= and wd= empty. The PONG, DIAGR and HELLO answers are whispers
 -- the family sends on its own account, so they ask for the budget (Mesh:Whisper's fourth argument, true): over it,
 -- paused or vetoed by the host's gate, they are not sent (an older mesh ignores the argument).
+-- v19 (chehulnet#16): the life of a node, with LibChehulMesh v13.
+--   * A peer that says it leaves, or that the mesh finds off, leaves CN.peers at once (it stayed PEER_TTL), and hosts
+--     may hear it: CN:Register(tag, capsFn, onPeer, onLeave), onLeave(name). A logout called off announces again.
+--   * A newcomer heard in the group is answered with one HELLO to the group, 1-4 s later and at most one every
+--     GROUP_GAP, not a whisper from each member: a raid forming was N whispers for every one who came in, and N from
+--     whoever came in.
+--   * PONG and DIAGR refused by the whisper budget are tried again (ANSWER_TRIES) instead of lost: the id was already
+--     marked answered, so a busy node looked dead to the backoffice. A PONG that waited says a longer round trip.
+--   * "Chehul Deadinside" is one of the operator's characters.
+--   * One announce per burst: each addon registering used to say its own HELLO at login.
+--   * DIAG lc (heard/named/saved/gone/missing: names in each state) and lw (goodbyes heard/sent, whispers spared to
+--     names known to be off, realm items dropped for age).
 
-local VERSION = 18
+local VERSION = 19
 if _G.ChehulNet and (_G.ChehulNet.version or 0) >= VERSION then
     return
 end
@@ -110,6 +122,10 @@ CN.PROTO          = "CHN1"
 CN.HELLO_INTERVAL = 180 -- re-announce presence this often (seconds)
 CN.PEER_TTL       = 600 -- forget a peer not heard within this
 CN.REPLY_ON       = { PARTY = true, RAID = true, INSTANCE_CHAT = true } -- buses a new peer is answered on
+
+CN.GROUP_GAP      = 20  -- v19: seconds between HELLOs that answer newcomers in the group
+CN.ANSWER_TRIES   = { PONG = 3, DIAGR = 8 }  -- v19: more tries for an answer the whisper budget refused
+CN.ANSWER_WAIT    = { PONG = 5, DIAGR = 15 } -- v19: ...this many seconds apart
 
 CN.peers     = CN.peers or {}     -- [shortName] = { addons=set, class, level, caps, mapID, zoneUID, ts }
 CN.providers = CN.providers or {} -- [tag] = { caps=function|nil, onPeer=function|nil }
@@ -220,14 +236,47 @@ function CN:BuildHello()
 end
 
 function CN:Announce()
-    if not next(CN.providers) or not Mesh then
-        return
+    if not next(CN.providers) or not Mesh or (Mesh.Leaving and Mesh:Leaving()) then
+        return -- v19: nor on the way out: a HELLO would undo the goodbye
     end
     local payload = self:BuildHello()
     Mesh:Guild(CN.PREFIX, payload)
     Mesh:Group(CN.PREFIX, payload)
     Mesh:Proximity(CN.PREFIX, payload)
     Mesh:Realm(CN.PREFIX, payload, CN.PREFIX .. ":hello") -- realm-wide (coalesced)
+end
+
+-- v19: one announce in `delay` seconds, however many ask for it meanwhile.
+local function AnnounceSoon(delay)
+    if CN._soon or not (C_Timer and C_Timer.After) then return end
+    CN._soon = true
+    C_Timer.After(delay, function()
+        CN._soon = nil
+        CN:Announce()
+    end)
+end
+
+-- v19: my HELLO to the group, for whoever just came: one for all the newcomers of the next seconds.
+local function GreetGroup()
+    if CN._greeting or not (C_Timer and C_Timer.After) then return end
+    CN._greeting = true
+    local wait = math.max(1 + math.random() * 3, (CN._greetedAt or -CN.GROUP_GAP) + CN.GROUP_GAP - time())
+    C_Timer.After(wait, function()
+        CN._greeting = nil
+        if not Mesh or not next(CN.providers) or (Mesh.Leaving and Mesh:Leaving()) then return end
+        CN._greetedAt = time()
+        Mesh:Group(CN.PREFIX, CN:BuildHello())
+    end)
+end
+
+-- v19: `name` left, or the mesh found it off.
+local function OnGone(name)
+    local short = (Ambiguate and Ambiguate(name, "short")) or name
+    if not CN.peers[short] then return end
+    CN.peers[short] = nil
+    for _, p in pairs(CN.providers) do
+        if p.onLeave then pcall(p.onLeave, short) end
+    end
 end
 
 function CN:Prune()
@@ -285,10 +334,10 @@ local function OnHello(payload, sender, dist)
         ts      = time(),
         gts     = (dist == "GUILD") and time() or (old and old.gts) or nil, -- last heard on GUILD (v12)
     }
-    -- Reply once to a newcomer heard in the group, so discovery there is two-way at once. Wider
-    -- buses wait for the heartbeat; a whispered reply arrives as "WHISPER" -> no ping-pong.
-    if isNew and CN.REPLY_ON[dist] and Mesh then
-        Mesh:Whisper(CN.PREFIX, CN:BuildHello(), sender, true) -- v18: under the mesh's whisper budget
+    -- A newcomer heard in the group is answered there, so discovery is two-way at once. Wider buses wait for the
+    -- heartbeat. Only somebody new is answered, so the answers end once everyone knows everyone.
+    if isNew and CN.REPLY_ON[dist] then
+        GreetGroup()
     end
     for _, p in pairs(CN.providers) do
         if p.onPeer then
@@ -300,14 +349,13 @@ end
 -- ---------------------------------------------------------------------------
 -- Public API (called by each addon's wiring).
 -- ---------------------------------------------------------------------------
-function CN:Register(tag, capsFn, onPeer)
+-- onLeave(name), optional (v19): a peer this client knew went off.
+function CN:Register(tag, capsFn, onPeer, onLeave)
     if type(tag) ~= "string" or tag == "" then
         return
     end
-    CN.providers[tag] = { caps = capsFn, onPeer = onPeer }
-    if C_Timer and C_Timer.After then
-        C_Timer.After(3, function() CN:Announce() end)
-    end
+    CN.providers[tag] = { caps = capsFn, onPeer = onPeer, onLeave = onLeave }
+    AnnounceSoon(3)
 end
 
 function CN:Peers()
@@ -336,9 +384,7 @@ function CN:Start()
     end
     CN._started = true
     if C_Timer then
-        if C_Timer.After then
-            C_Timer.After(5, function() CN:Announce() end)
-        end
+        AnnounceSoon(5)
         if C_Timer.NewTicker then
             CN.ticker = C_Timer.NewTicker(CN.HELLO_INTERVAL, function()
                 CN:Prune()
@@ -413,6 +459,13 @@ function CN:BuildDiag()
             if not ok or type(b) ~= "table" then return "" end
             return table.concat({ tonumber(b.budget) or 0, tonumber(b.used) or 0, tonumber(b.paused) or 0 }, "/")
         end)(),
+        "lc=" .. (function() -- v19: the mesh's names by state (v13)
+            local ok, l = pcall(function() return Mesh and Mesh.Lifecycle and Mesh:Lifecycle() end)
+            if not ok or type(l) ~= "table" then return "" end
+            return table.concat({ l.heard or 0, l.named or 0, l.saved or 0, l.gone or 0, l.missing or 0 }, "/")
+        end)(),
+        "lw=" .. ((Mesh and Mesh.Lifecycle) and table.concat({ s.goneIn or 0, s.byeOut or 0, s.wGone or 0,
+            s.realmStale or 0 }, "/") or ""),
         "wd=" .. ((Mesh and Mesh.WhisperBudget and s.wRefused) and table.concat({ s.wRefused or 0, s.wGate or 0,
             s.wThrottle or 0, s.rlDrop or 0, s.pexSkip or 0, s.realmWait or 0 }, "/") or ""),
     }
@@ -451,14 +504,33 @@ function CN:BuildDiag()
     return table.concat(parts, ";")
 end
 
+-- v19: an answer to `sender`, built by `build` at each try (a DIAG must be fresh). The mesh's Whisper says false when it
+-- did not go; one answer of a kind waits per sender, the latest asked, so a flood of pings queues nothing.
+local waiting = {}
+local function Answer(kind, sender, build)
+    local key, left = kind .. "\t" .. sender, CN.ANSWER_TRIES[kind]
+    if waiting[key] then
+        waiting[key] = build
+        return
+    end
+    local function try()
+        build, waiting[key] = waiting[key] or build, nil
+        if Mesh.Online and Mesh:Online(sender) == false then return end
+        if Mesh:Whisper(CN.PING_PREFIX, build(), sender, true) ~= false or left < 1 then return end
+        if not (C_Timer and C_Timer.After) then return end
+        left, waiting[key] = left - 1, build
+        C_Timer.After(CN.ANSWER_WAIT[kind], try)
+    end
+    try()
+end
+
 local function OnPing(payload, sender, dist)
     if type(payload) ~= "string" or not sender or not Mesh then
         return
     end
     local kind, id, sent = strsplit("|", payload)
     if kind == "PING" then
-        Mesh:Whisper(CN.PING_PREFIX,
-            table.concat({ "PONG", id or "?", sent or "0", dist or "?" }, "|"), sender, true)
+        Answer("PONG", sender, function() return table.concat({ "PONG", id or "?", sent or "0", dist or "?" }, "|") end)
     elseif kind == "DIAG" and id and id ~= "" and not CN.diagSeen[id] then
         local short = (Ambiguate and Ambiguate(sender, "short")) or sender
         if not CN.ALERT_SENDERS[short:lower()] then
@@ -466,7 +538,9 @@ local function OnPing(payload, sender, dist)
         end
         CN.diagSeen[id] = true
         local function answer()
-            Mesh:Whisper(CN.PING_PREFIX, table.concat({ "DIAGR", id, dist or "?", CN:BuildDiag() }, "|"), sender, true)
+            Answer("DIAGR", sender, function()
+                return table.concat({ "DIAGR", id, dist or "?", CN:BuildDiag() }, "|")
+            end)
         end
         if dist == "WHISPER" or not (C_Timer and C_Timer.After) then
             answer()
@@ -491,7 +565,8 @@ CN.alertSeen = CN.alertSeen or {} -- [key]=true, dedupe re-broadcasts within a s
 -- On WoW: Forever a name is "First Surname", unique per region: the first name alone is anybody's.
 -- Added to whatever an older copy left, which is what a v8 loading after a v7 finds.
 CN.ALERT_SENDERS = CN.ALERT_SENDERS or {}
-for _, name in ipairs({ "chehul", "chehul costa", "chehul druida", "chehul shammy", "chehul lightdrizzle" }) do
+for _, name in ipairs({ "chehul", "chehul costa", "chehul druida", "chehul shammy", "chehul lightdrizzle",
+    "chehul deadinside" }) do
     CN.ALERT_SENDERS[name] = true
 end
 
@@ -1082,6 +1157,7 @@ if Mesh then
     Mesh:Register(CN.PING_PREFIX, OnPing)
     Mesh:Register(CN.ALERT_PREFIX, OnAlert)
     Mesh:Register(CN.TRACE_PREFIX, OnTrace)
+    if Mesh.OnGone then Mesh:OnGone("ChehulNet", OnGone) end -- v19
     if Mesh.Relayable then Mesh:Relayable(CN.TRACE_PREFIX) end
 end
 
@@ -1089,11 +1165,14 @@ CN.frame = CN.frame or CreateFrame("Frame")
 CN.frame:RegisterEvent("PLAYER_LOGIN")
 CN.frame:RegisterEvent("PLAYER_TARGET_CHANGED")
 CN.frame:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+pcall(CN.frame.RegisterEvent, CN.frame, "LOGOUT_CANCEL") -- v19
 CN.frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_TARGET_CHANGED" then
         DetectLayer("target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         DetectLayer("mouseover")
+    elseif event == "LOGOUT_CANCEL" then
+        AnnounceSoon(1)
     else
         CN:Start()
     end
