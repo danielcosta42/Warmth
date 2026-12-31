@@ -5,6 +5,11 @@ Todas as mudanças relevantes do Warmth. Formato baseado em
 
 ## [Unreleased]
 
+## [0.6.1]
+
+- **Pronto para o patch 1.60.2.** O Warmth passa a declarar a versão 1.60.2 do jogo, além da 1.60.1, e não aparece
+  como desatualizado quando o patch sair.
+
 ## [0.6.0]
 
 - **Rede mais leve e com mais alcance.** Com a lib ChehulNet, o Warmth avisa a rede quando você desloga e para
