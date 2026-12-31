@@ -5,7 +5,9 @@ name: Lint
 # merge, so this is the net.
 on:
   push:
+    branches-ignore: [main] # auto-tag.yml runs it there, before any release
   pull_request:
+  workflow_call:
 
 jobs:
   check:

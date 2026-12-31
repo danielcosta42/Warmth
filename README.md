@@ -55,8 +55,8 @@ Rules that are easy to break:
 
 ## Releasing
 
-Edit `VERSION` and `CHANGELOG.md` and merge to `main`. `auto-tag.yml` tags `vX.Y.Z`; `release.yml` packages with
-BigWigsMods/packager and publishes to CurseForge. It needs the secrets `CF_API_KEY` and `RELEASE_PAT`, and
+Edit `VERSION` and `CHANGELOG.md` and merge to `main`. `auto-tag.yml` runs the checks and tags `vX.Y.Z`; `release.yml` packages with
+BigWigsMods/packager and publishes to CurseForge. It needs the secret `CF_API_KEY` and
 `## X-Curse-Project-ID` in `Warmth.toc` once the CurseForge project exists.
 
 ## License
