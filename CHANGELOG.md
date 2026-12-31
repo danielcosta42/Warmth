@@ -5,6 +5,11 @@ Todas as mudanças relevantes do Warmth. Formato baseado em
 
 ## [Unreleased]
 
+## [0.6.2]
+
+- **`/1` e `/2` voltam a ser seus.** O canal oculto da rede podia ocupar o primeiro número da sua lista de canais e quebrar
+  macros. Agora ele fica no número 10 ou acima, e quem já estava com ele no lugar errado é corrigido ao entrar no jogo.
+
 ## [0.6.1]
 
 - **Pronto para o patch 1.60.2.** O Warmth passa a declarar a versão 1.60.2 do jogo, além da 1.60.1, e não aparece
