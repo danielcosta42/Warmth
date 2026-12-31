@@ -5,13 +5,18 @@ Todas as mudanças relevantes do Warmth. Formato baseado em
 
 ## [Unreleased]
 
+## [0.6.0]
+
+- **Rede mais leve e com mais alcance.** Com a lib ChehulNet v1.6.0, o Warmth avisa a rede quando você desloga e para
+  de sussurrar para quem saiu. Quem não responde só é tentado de novo depois de 10 minutos ou mais, e os sussurros
+  respeitam o limite do servidor ("You are doing that too fast").
+
 - **Fogueiras da família.** As fogueiras acesas por quem usa o Guild OS, o Lodestar ou o PartyLens, sem o Warmth,
   também aparecem: a ChehulNet (v17) as anuncia no formato do Warmth, com a marca `l`. No mapa e na tela elas mostram
   o nome de quem acendeu (na guilda e no grupo) ou só a fogueira (no resto do reino), com a linha "Acesa com o Guild
   OS, o Lodestar ou o PartyLens, sem o Warmth: sem roda". Não há roda: o Warmth não sussurra presença, pedido de
   convite nem agradecimento para quem não pode ler. O anúncio e o avistamento da mesma fogueira viram uma só.
-- A biblioteca ChehulNet sincronizada em b690b1c (ChehulNet v17, LibChehulMesh v11). O Warmth não liga o
-  farol da biblioteca: com ele carregado, quem anuncia é o próprio Warmth.
+- O Warmth não liga o farol da biblioteca: com ele carregado, quem anuncia é o próprio Warmth.
 - **O mapa deixa de achar que tudo é fogueira (#17).** O aviso do jogo de "fogueira por perto" liga junto a
   qualquer fogo, até o de uma vila; o Warmth não confia mais nele para pôr uma fogueira no mapa. Uma fogueira de
   quem não tem o addon só entra quando alguém aponta o mouse para ela ("Basic/Journeyman/Expert Campfire", que
