@@ -7,9 +7,11 @@ Todas as mudanças relevantes do Warmth. Formato baseado em
 
 ## [0.6.0]
 
-- **Rede mais leve e com mais alcance.** Com a lib ChehulNet v1.6.0, o Warmth avisa a rede quando você desloga e para
+- **Rede mais leve e com mais alcance.** Com a lib ChehulNet, o Warmth avisa a rede quando você desloga e para
   de sussurrar para quem saiu. Quem não responde só é tentado de novo depois de 10 minutos ou mais, e os sussurros
   respeitam o limite do servidor ("You are doing that too fast").
+- **Amigos em grupo não ficam mais isolados.** Com a lib ChehulNet v1.7.0, quem joga em grupo também fala com quem está
+  fora dele. Antes, dois colegas de grupo bastavam para a rede quase não procurar mais ninguém.
 
 - **Fogueiras da família.** As fogueiras acesas por quem usa o Guild OS, o Lodestar ou o PartyLens, sem o Warmth,
   também aparecem: a ChehulNet (v17) as anuncia no formato do Warmth, com a marca `l`. No mapa e na tela elas mostram
