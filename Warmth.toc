@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: Warmth
 ## Notes: Campfires lit by players, on your map: see what each camp offers and who is around the fire, and set up your own.
 ## Notes-ptBR: Fogueiras acesas por jogadores, no seu mapa: veja o que cada acampamento oferece e quem está em volta do fogo, e monte o seu.
